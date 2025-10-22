@@ -1,0 +1,264 @@
+import numpy as np
+
+# =============================================================================
+# FUNÇÕES DO PROBLEMA 
+# =============================================================================
+
+def p(x):
+    """Coeficiente p(x) - assumimos constante = 1"""
+    return 1.0
+
+def r(x, Nu):
+    """Coeficiente r(x) - número de Nusselt (constante)"""
+    return Nu
+
+def f(x, f0):
+    """Termo fonte f(x) - constante"""
+    return f0
+
+def b(x):
+    """
+    Coeficiente b(x) relacionado à radiação
+    Para simplificar, assumimos b(x) = 1 (constante)
+    """
+    return 1.0
+
+def g(x, y):
+    """
+    Função g(x,y) - termo de radiação não-linear
+    g(x, y) = b(x) * (1 + y)^4
+    """
+    return b(x) * (1 + y)**4
+
+def dg_dy(x, y):
+    """
+    Derivada parcial de g em relação a y
+    dg/dy = b(x) * 4 * (1 + y)^3
+    """
+    return b(x) * 4 * (1 + y)**3
+
+# =============================================================================
+# MÉTODOS NUMÉRICOS (1)
+# =============================================================================
+
+def euler_explicito(x_vec, y0, dy0, Nu=1.0, f0=0.0):
+    """
+    Método de Euler Explícito
+    """
+    n = len(x_vec) - 1
+    h = x_vec[1] - x_vec[0]
+    
+    # Criar vetores para y e z
+    y = np.zeros(n + 1)
+    z = np.zeros(n + 1)
+    
+    # Condições iniciais
+    y[0] = y0
+    z[0] = dy0
+    
+    # Loop de integração
+    for k in range(n):
+        x_k = x_vec[k]
+        
+        # Atualizar y usando: y' = z
+        y[k+1] = y[k] + h * z[k]
+        
+        # Calcular dz/dx usando: z' = (r*y - f) / p
+        dz_dx = (r(x_k, Nu) * y[k] - f(x_k, f0)) / p(x_k)
+        
+        # Atualizar z
+        z[k+1] = z[k] + h * dz_dx
+    
+    return y
+
+def euler_implicito(x_vec, y0, dy0, Nu=1.0, f0=0.0):
+    """
+    Método de Euler Implícito
+    """
+    n = len(x_vec) - 1
+    h = x_vec[1] - x_vec[0]
+    
+    # Criar vetores para y e z
+    y = np.zeros(n + 1)
+    z = np.zeros(n + 1)
+    
+    # Condições iniciais
+    y[0] = y0
+    z[0] = dy0
+    
+    # Loop de integração
+    for k in range(n):
+        x_k1 = x_vec[k + 1]
+        
+        # Calcular dz/dx no ponto k+1 usando: z' = (r*y - f) / p
+        # Rearranjar para encontrar y[k+1] e z[k+1]
+        # Sistema de equações:
+        # y[k+1] = y[k] + h * z[k+1]
+        # z[k+1] = z[k] + h * ((r(x_k1, Nu) * y[k+1] - f(x_k1, f0)) / p(x_k1))
+        
+        # Resolver o sistema linear
+        A = np.array([[1, -h],
+                      [-h * r(x_k1, Nu) / p(x_k1), 1]])
+        
+        b = np.array([y[k],
+                      z[k] + h * f(x_k1, f0) / p(x_k1)])
+        
+        sol = np.linalg.solve(A, b)
+        
+        y[k + 1] = sol[0]
+        z[k + 1] = sol[1]
+    
+    return y
+
+
+def trapezio_explicito(x_vec, y0, dy0, Nu=1.0, f0=0.0):
+    """
+    Método do Trapézio Explícito
+    """
+    n = len(x_vec) - 1
+    h = x_vec[1] - x_vec[0]
+    
+    # Criar vetores para y e z
+    y = np.zeros(n + 1)
+    z = np.zeros(n + 1)
+    
+    # Condições iniciais
+    y[0] = y0
+    z[0] = dy0
+    
+    # Loop de integração
+    for k in range(n):
+        x_k = x_vec[k]
+        x_k1 = x_vec[k + 1]
+        
+        # Calcular dz/dx no ponto k usando: z' = (r*y - f) / p
+        dz_dx_k = (r(x_k, Nu) * y[k] - f(x_k, f0)) / p(x_k)
+        
+        # Prever y e z no ponto k+1 usando Euler explícito
+        y_pred = y[k] + h * z[k]
+        z_pred = z[k] + h * dz_dx_k
+        
+        # Calcular dz/dx no ponto k+1 usando: z' = (r*y - f) / p
+        dz_dx_k1 = (r(x_k1, Nu) * y_pred - f(x_k1, f0)) / p(x_k1)
+        
+        # Atualizar y e z usando a média dos dois pontos
+        y[k + 1] = y[k] + (h / 2) * (z[k] + z_pred)
+        z[k + 1] = z[k] + (h / 2) * (dz_dx_k + dz_dx_k1)
+    
+    return y
+
+def trapezio_implicito(x_vec, y0, dy0, Nu=1.0, f0=0.0):
+    """
+    Método do Trapézio Implícito
+    """
+    n = len(x_vec) - 1
+    h = x_vec[1] - x_vec[0]
+    
+    # Criar vetores para y e z
+    y = np.zeros(n + 1)
+    z = np.zeros(n + 1)
+    
+    # Condições iniciais
+    y[0] = y0
+    z[0] = dy0
+    
+    # Loop de integração
+    for k in range(n):
+        x_k1 = x_vec[k + 1]
+        
+        # Calcular dz_dx no ponto k (explícito)
+        dz_k = (r(x_vec[k], Nu) * y[k] - f(x_vec[k], f0)) / p(x_vec[k])
+
+        # Sistema linear
+        A = np.array([[1, -h/2],
+                    [-h/2 * r(x_k1, Nu) / p(x_k1), 1]])
+
+        b = np.array([y[k] + (h/2) * z[k],
+                    z[k] + (h/2) * (dz_k + f(x_k1, f0) / p(x_k1))])
+
+        sol = np.linalg.solve(A, b)
+        
+        y[k + 1] = sol[0]
+        z[k + 1] = sol[1]
+    
+    return y
+
+def runge_kutta_4(x_vec, y0, dy0, Nu=1.0, f0=0.0):
+    """
+    Método de Runge-Kutta de 4ª ordem
+    """
+    n = len(x_vec) - 1
+    h = x_vec[1] - x_vec[0]
+    
+    y = np.zeros(n + 1)
+    z = np.zeros(n + 1)
+    
+    y[0] = y0
+    z[0] = dy0
+    
+    for k in range(n):
+        x_k = x_vec[k]
+        y_k = y[k]
+        z_k = z[k]
+        
+        # k1
+        k1_y = z_k
+        k1_z = (r(x_k, Nu) * y_k - f(x_k, f0)) / p(x_k)
+        
+        # k2 (avaliar em x_k + h/2)
+        k2_y = z_k + h/2 * k1_z
+        k2_z = (r(x_k + h/2, Nu) * (y_k + h/2 * k1_y) - f(x_k + h/2, f0)) / p(x_k + h/2)
+        
+        # k3 (avaliar em x_k + h/2)
+        k3_y = z_k + h/2 * k2_z
+        k3_z = (r(x_k + h/2, Nu) * (y_k + h/2 * k2_y) - f(x_k + h/2, f0)) / p(x_k + h/2)
+        
+        # k4 (avaliar em x_k + h)
+        k4_y = z_k + h * k3_z
+        k4_z = (r(x_k + h, Nu) * (y_k + h * k3_y) - f(x_k + h, f0)) / p(x_k + h)
+        
+        # Atualizar
+        y[k+1] = y_k + h/6 * (k1_y + 2*k2_y + 2*k3_y + k4_y)
+        z[k+1] = z_k + h/6 * (k1_z + 2*k2_z + 2*k3_z + k4_z)
+    
+    return y
+
+# =============================================================================
+# MÉTODOS NUMÉRICOS (2)
+# =============================================================================
+
+def rk4_nao_linear():
+    """
+    Método de Runge-Kutta de 4ª ordem para problemas não lineares
+    """
+    pass  # Implementação do método RK4 para problemas não lineares
+
+def rk_linearizado():
+    """
+    Método de Runge-Kutta de 4ª ordem para problemas linearizados
+    """
+    pass  # Implementação do método RK4 para problemas linearizados
+
+# =============================================================================
+# TESTE (exemplo de uso)
+# =============================================================================
+
+if __name__ == "__main__":
+    # Parâmetros do teste
+    n = 100
+    x_vec = np.linspace(0, 1, n + 1)
+    
+    # Condições iniciais
+    y0 = 0.1
+    dy0 = 0.0
+    
+    # Parâmetros do problema
+    Nu = 1.0
+    f0 = 0.0
+    
+    # Resolver
+    y_sol = euler_explicito(x_vec, y0, dy0, Nu, f0)
+    
+    print(f"y(0) = {y_sol[0]}")
+    print(f"y(0.5) = {y_sol[n//2]}")
+    print(f"y(1) = {y_sol[-1]}")
